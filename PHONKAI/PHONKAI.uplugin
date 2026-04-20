@@ -1,0 +1,53 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0.0",
+	"FriendlyName": "PHONK AI",
+	"Description": "Revolutionary AI-powered Unreal Engine 5.7+ co-architect. Multi-LLM bridge (OpenAI/Claude/Gemini/Local), agentic Python sandbox, Oracle context memory, Blueprint & Material advisor, and a glass-morphism Phonk aesthetic UI with native RTL/Arabic support.",
+	"Category": "AI Tools",
+	"CreatedBy": "PHONK AI Collective",
+	"CreatedByURL": "https://phonk.ai",
+	"DocsURL": "https://phonk.ai/docs",
+	"MarketplaceURL": "",
+	"SupportURL": "https://phonk.ai/support",
+	"EngineVersion": "5.7.0",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"SupportedTargetPlatforms": [
+		"Win64",
+		"Mac",
+		"Linux"
+	],
+	"Modules": [
+		{
+			"Name": "PHONKAI",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit",
+			"PlatformAllowList": [
+				"Win64",
+				"Mac",
+				"Linux"
+			]
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		},
+		{
+			"Name": "EditorScriptingUtilities",
+			"Enabled": true
+		},
+		{
+			"Name": "Blutility",
+			"Enabled": true
+		},
+		{
+			"Name": "UMG",
+			"Enabled": true
+		}
+	]
+}
