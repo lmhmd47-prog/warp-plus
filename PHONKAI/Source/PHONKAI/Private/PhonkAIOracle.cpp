@@ -2,6 +2,11 @@
 #include "PhonkAIOracle.h"
 #include "PHONKAI.h"
 #include "PhonkAISettings.h"
+#include "PhonkAIVision.h"
+#include "PhonkAIReflection.h"
+#include "PhonkAIBugWatch.h"
+#include "PhonkAIEvolution.h"
+#include "PhonkAIEmpathy.h"
 #include "Subsystems/EditorActorSubsystem.h"
 #include "Editor.h"
 #include "GameFramework/Actor.h"
@@ -206,6 +211,64 @@ FString UPhonkAIOracleSubsystem::BuildContext() const
 
 	Ctx += TEXT("\n## Few-Shot Python Snippets\n");
 	Ctx += LoadFewShotSnippets();
+
+	// ── Sentient context — only include subsystems that are available & enabled ──
+	const UPhonkAISettings* Settings = UPhonkAISettings::GetChecked();
+
+	if (GEditor && Settings->bEnableViewportPerception)
+	{
+		if (UPhonkAIVisionSubsystem* Vision = GEditor->GetEditorSubsystem<UPhonkAIVisionSubsystem>())
+		{
+			const FPhonkVisionReport R = Vision->CaptureSpatialContext(
+				Settings->VisionCaptureWidth, Settings->VisionCaptureHeight);
+			Ctx += TEXT("\n## Spatial Awareness\n");
+			Ctx += Vision->DescribeReport(R);
+			Ctx.AppendChar('\n');
+		}
+	}
+
+	if (GEditor)
+	{
+		if (UPhonkAIReflectionSubsystem* Refl = GEditor->GetEditorSubsystem<UPhonkAIReflectionSubsystem>())
+		{
+			Ctx += TEXT("\n## Project Reflection\n");
+			Ctx += Refl->BuildSymbolTable(64);
+		}
+	}
+
+	if (GEditor && Settings->bEnableBugWatch)
+	{
+		if (UPhonkAIBugWatchSubsystem* Bug = GEditor->GetEditorSubsystem<UPhonkAIBugWatchSubsystem>())
+		{
+			const TArray<FPhonkBugSignal> Signals = Bug->GetRecentSignals();
+			if (Signals.Num() > 0)
+			{
+				Ctx += TEXT("\n## Recent Errors / Warnings\n");
+				for (int32 i = 0; i < FMath::Min(8, Signals.Num()); ++i)
+				{
+					Ctx += FString::Printf(TEXT("  - [%s/%s] %s\n"),
+						*Signals[i].Verbosity, *Signals[i].Category, *Signals[i].Message);
+				}
+			}
+		}
+	}
+
+	if (GEditor && Settings->bEnableEvolutionLog)
+	{
+		if (UPhonkAIEvolutionSubsystem* Evo = GEditor->GetEditorSubsystem<UPhonkAIEvolutionSubsystem>())
+		{
+			const FString Bias = Evo->BuildStyleBias();
+			if (!Bias.IsEmpty())
+			{
+				Ctx += TEXT("\n## Evolution / User Style\n");
+				Ctx += Bias;
+			}
+		}
+	}
+
+	Ctx += TEXT("\n## Empathy Tone\n");
+	Ctx += UPhonkAIEmpathy::GetTimeAwareTone();
+	Ctx.AppendChar('\n');
 
 	return Ctx;
 }

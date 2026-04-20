@@ -10,6 +10,14 @@
 #include "PhonkAISettings.h"
 #include "PhonkAIVault.h"
 #include "PhonkAIPresets.h"
+#include "PhonkAIBugWatch.h"
+#include "PhonkAIEvolution.h"
+#include "PhonkAIGhostPreview.h"
+#include "PhonkAIRadar.h"
+#include "PhonkAITemboSync.h"
+#include "PhonkAIThought.h"
+#include "PhonkAIEmpathy.h"
+#include "Async/AsyncWork.h"
 
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -78,9 +86,14 @@ void UPHONKAIWidgetBase::NativeOnInitialized()
 
 	if (GEditor)
 	{
-		CachedBridge = GEditor->GetEditorSubsystem<UPhonkAIBridgeSubsystem>();
-		CachedOracle = GEditor->GetEditorSubsystem<UPhonkAIOracleSubsystem>();
-		CachedPython = GEditor->GetEditorSubsystem<UPhonkAIPythonSubsystem>();
+		CachedBridge    = GEditor->GetEditorSubsystem<UPhonkAIBridgeSubsystem>();
+		CachedOracle    = GEditor->GetEditorSubsystem<UPhonkAIOracleSubsystem>();
+		CachedPython    = GEditor->GetEditorSubsystem<UPhonkAIPythonSubsystem>();
+		CachedBugWatch  = GEditor->GetEditorSubsystem<UPhonkAIBugWatchSubsystem>();
+		CachedEvolution = GEditor->GetEditorSubsystem<UPhonkAIEvolutionSubsystem>();
+		CachedGhost     = GEditor->GetEditorSubsystem<UPhonkAIGhostPreviewSubsystem>();
+		CachedRadar     = GEditor->GetEditorSubsystem<UPhonkAIRadarSubsystem>();
+		CachedTembo     = GEditor->GetEditorSubsystem<UPhonkAITemboSyncSubsystem>();
 	}
 
 	if (const UPhonkAISettings* Settings = UPhonkAISettings::GetChecked())
@@ -209,6 +222,85 @@ void UPHONKAIWidgetBase::SpeakLastResponse()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Sentient features
+// ─────────────────────────────────────────────────────────────────────────────
+
+void UPHONKAIWidgetBase::SubmitUserPromptAsync()
+{
+	if (!CachedBridge || !PromptInput) return;
+
+	const FString UserText = PromptInput->GetText().ToString().TrimStartAndEnd();
+	if (UserText.IsEmpty()) return;
+
+	AppendToTranscript(EPhonkAIRole::User, UserText);
+	ConversationHistory.Add({ EPhonkAIRole::User, UserText, FDateTime::UtcNow() });
+	PromptInput->SetText(FText::GetEmpty());
+
+	// Snapshot oracle context on the Game Thread, then build the rest off-thread.
+	const FString OracleSnap = CachedOracle ? CachedOracle->BuildContext() : FString();
+	TArray<FPhonkAIMessage> HistSnap = ConversationHistory;
+
+	TWeakObjectPtr<UPHONKAIWidgetBase> Weak(this);
+	FPhonkThoughtCompleted OnDone;
+	OnDone.BindLambda([Weak](FPhonkThoughtOutput Out)
+	{
+		if (!Weak.IsValid()) return;
+		UPHONKAIWidgetBase* Self = Weak.Get();
+
+		FPhonkAIRequest Req;
+		Req.Provider = Self->CurrentProvider;
+		Req.Temperature = UPhonkAISettings::GetChecked()->DefaultTemperature;
+		Req.OracleContext = MoveTemp(Out.AssembledContext);
+		Req.Messages = MoveTemp(Out.TrimmedHistory);
+		UE_LOG(LogPHONKAI, Log, TEXT("PHONK AI Thought :: assembled in %.2f ms (%d tokens)."),
+			Out.ElapsedMs, Out.ApproxTokenBudget);
+		Self->CachedBridge->Send(Req);
+	});
+
+	auto* Task = new FAsyncTask<FPhonkAIThoughtTask>(
+		OracleSnap, MoveTemp(HistSnap), /*MaxContextChars=*/ 48 * 1024, MoveTemp(OnDone));
+	Task->StartBackgroundTask();
+	// Task self-destructs when DoWork returns — the final delegate runs on Game Thread
+	// via AsyncTask inside FPhonkAIThoughtTask::DoWork.
+}
+
+void UPHONKAIWidgetBase::RequestOneClickFix()
+{
+	if (CachedBugWatch) CachedBugWatch->RequestOneClickFix();
+}
+
+void UPHONKAIWidgetBase::SearchAssetsSemantic(const FString& Query)
+{
+	if (!CachedRadar || !CachedBridge) return;
+
+	const TArray<FPhonkRadarHit> Hits = CachedRadar->Search(Query, 10);
+	const FString Formatted = CachedRadar->FormatForContext(Hits);
+	AppendToTranscript(EPhonkAIRole::Tool, Formatted);
+
+	// Feed the hits back to the LLM so it can reason about them.
+	const FString Prompt = FString::Printf(TEXT(
+		"User searched for: '%s'. Here are the semantic asset matches. Explain "
+		"which of these best fit, and if the user likely meant something else, "
+		"propose what to search for instead.\n\n%s"), *Query, *Formatted);
+	CachedBridge->Ask(Prompt);
+}
+
+void UPHONKAIWidgetBase::CommitGhostPreview(bool bCommit)
+{
+	if (CachedGhost) CachedGhost->Resolve(bCommit);
+}
+
+void UPHONKAIWidgetBase::TemboSyncPush()
+{
+	if (CachedTembo) CachedTembo->Push();
+}
+
+void UPHONKAIWidgetBase::TemboSyncPull()
+{
+	if (CachedTembo) CachedTembo->Pull();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Handlers
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -255,7 +347,8 @@ void UPHONKAIWidgetBase::HandleResponse(const FPhonkAIResponse& Response)
 		const TArray<FString> Blocks = UPhonkAIPythonSubsystem::ExtractPythonBlocks(Response.Content);
 		for (const FString& Block : Blocks)
 		{
-			const FPhonkPythonResult R = CachedPython->ExecuteScript(Block, TEXT("PHONK AI Agent"));
+			const FString TxLabel = TEXT("PHONK AI Agent");
+			const FPhonkPythonResult R = CachedPython->ExecuteScript(Block, TxLabel);
 			if (!R.bSuccess)
 			{
 				AppendToTranscript(EPhonkAIRole::Tool,
@@ -264,6 +357,10 @@ void UPHONKAIWidgetBase::HandleResponse(const FPhonkAIResponse& Response)
 			else
 			{
 				AppendToTranscript(EPhonkAIRole::Tool, TEXT("*Python block executed within a Ctrl+Z transaction.*"));
+				if (CachedEvolution && UPhonkAISettings::GetChecked()->bEnableEvolutionLog)
+				{
+					CachedEvolution->NotePhonkAction(TxLabel, Block.Left(200));
+				}
 			}
 		}
 	}
@@ -324,7 +421,10 @@ void UPHONKAIWidgetBase::DriveProcessingPulse(float InDeltaTime)
 
 	PulseAccumulatorSeconds += InDeltaTime;
 	const float Phase = FMath::Sin(PulseAccumulatorSeconds * ProcessingPulseHz * 2.0f * PI);
-	const float Normalized = 0.5f + 0.5f * Phase;
+	const float Raw = 0.5f + 0.5f * Phase;
+	// Cubic easing gives the high-frequency neon pulse a smoother, more
+	// expensive-looking decay instead of a raw sinusoid.
+	const float Normalized = UPhonkAIEmpathy::EaseInOutCubic(Raw);
 
 	if (StatusLED)
 	{

@@ -20,6 +20,11 @@ class UImage;
 class UPhonkAIBridgeSubsystem;
 class UPhonkAIOracleSubsystem;
 class UPhonkAIPythonSubsystem;
+class UPhonkAIBugWatchSubsystem;
+class UPhonkAIEvolutionSubsystem;
+class UPhonkAIGhostPreviewSubsystem;
+class UPhonkAIRadarSubsystem;
+class UPhonkAITemboSyncSubsystem;
 
 /**
  * UPHONKAIWidgetBase
@@ -79,6 +84,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PHONK AI")
 	void SpeakLastResponse();
 
+	// ── Sentient ──────────────────────────────────────────────────────────
+
+	/** Submit via FAsyncTask-backed thought pipeline — pre-assembles context off-thread. */
+	UFUNCTION(BlueprintCallable, Category = "PHONK AI|Sentient")
+	void SubmitUserPromptAsync();
+
+	UFUNCTION(BlueprintCallable, Category = "PHONK AI|Sentient")
+	void RequestOneClickFix();
+
+	UFUNCTION(BlueprintCallable, Category = "PHONK AI|Sentient")
+	void SearchAssetsSemantic(const FString& Query);
+
+	UFUNCTION(BlueprintCallable, Category = "PHONK AI|Sentient")
+	void CommitGhostPreview(bool bCommit);
+
+	UFUNCTION(BlueprintCallable, Category = "PHONK AI|Sentient")
+	void TemboSyncPush();
+
+	UFUNCTION(BlueprintCallable, Category = "PHONK AI|Sentient")
+	void TemboSyncPull();
+
 	//~ BP events subclasses can override for custom feel.
 	UFUNCTION(BlueprintImplementableEvent, Category = "PHONK AI")
 	void OnStatusPulse(EPhonkAIStatus NewStatus, FLinearColor NeonColor);
@@ -118,6 +144,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PHONK AI|Aesthetic")
 	float ProcessingPulseHz = 3.2f;
 
+	/** Seconds over which glass-morph transitions ease. Keep small for 60fps feel. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PHONK AI|Aesthetic", meta = (ClampMin = "0.05", ClampMax = "1.5"))
+	float TransitionSeconds = 0.22f;
+
 	// ── Runtime ───────────────────────────────────────────────────────────
 	UPROPERTY(Transient) EPhonkAIProvider CurrentProvider = EPhonkAIProvider::Claude;
 	UPROPERTY(Transient) FString          LastAssistantMarkdown;
@@ -125,9 +155,14 @@ protected:
 
 private:
 	// Subsystem cache (use TObjectPtr per UE 5.7 standards).
-	UPROPERTY(Transient) TObjectPtr<UPhonkAIBridgeSubsystem>  CachedBridge;
-	UPROPERTY(Transient) TObjectPtr<UPhonkAIOracleSubsystem>  CachedOracle;
-	UPROPERTY(Transient) TObjectPtr<UPhonkAIPythonSubsystem>  CachedPython;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIBridgeSubsystem>        CachedBridge;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIOracleSubsystem>        CachedOracle;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIPythonSubsystem>        CachedPython;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIBugWatchSubsystem>      CachedBugWatch;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIEvolutionSubsystem>     CachedEvolution;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIGhostPreviewSubsystem>  CachedGhost;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAIRadarSubsystem>         CachedRadar;
+	UPROPERTY(Transient) TObjectPtr<UPhonkAITemboSyncSubsystem>     CachedTembo;
 
 	float PulseAccumulatorSeconds = 0.0f;
 

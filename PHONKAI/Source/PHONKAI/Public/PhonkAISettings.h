@@ -63,6 +63,34 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Voice")
 	bool bEnableTTS = false;
 
+	// ── Sentient upgrades ─────────────────────────────────────────────────
+	UPROPERTY(EditAnywhere, Config, Category = "Vision")
+	bool bEnableViewportPerception = true;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Vision", meta = (ClampMin = "32", ClampMax = "640"))
+	int32 VisionCaptureWidth = 160;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Vision", meta = (ClampMin = "18", ClampMax = "360"))
+	int32 VisionCaptureHeight = 90;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Agent")
+	bool bEnableGhostPreview = true;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Agent")
+	bool bEnableBugWatch = true;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Agent")
+	bool bEnableEvolutionLog = true;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Tembo Sync")
+	bool bEnableTemboSync = false;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Tembo Sync")
+	FString TemboEndpoint = TEXT("https://mcp.tembo.io/v1/phonk");
+
+	UPROPERTY(EditAnywhere, Config, Category = "Tembo Sync")
+	FString TemboProjectSlug;
+
 	/** Convenience accessor. */
 	static const UPhonkAISettings* GetChecked();
 };
